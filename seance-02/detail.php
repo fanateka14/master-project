@@ -1,9 +1,64 @@
+<?php
+declare(strict_types=1);
+require __DIR__ . '/inc/db.php';
+
+date_default_timezone_set('Indian/Antananarivo');
+session_name("PRETSEANCE02");
+session_start(['cookie_httponly' => true, 'cookie_samesite' => 'Lax']);
+
+if (!is_file(DB_FILE)) {
+    http_response_code(503);
+    exit('Base absente. Exécutez php init.php dans le dossier seance-02.');
+}
+$pdo = connecter();
+
+function dateFr(string $iso): string
+{
+    return implode('/', array_reverse(explode('-', $iso)));
+}
+
+
+// Le paramètre id doit être un entier strictement positif.
+$id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT, [
+    'options' => ['min_range' => 1],
+]);
+$eq = false;
+$prets = [];
+if ($id !== false && $id !== null) {
+    $requete = $pdo->prepare('SELECT id, reference, designation, etat FROM equipements WHERE id = ?');
+    $requete->execute([$id]);
+    $eq = $requete->fetch();
+}
+
+if (!$eq) {
+    http_response_code(404);
+    $titre = 'Équipement introuvable';
+} else {
+    $titre = $eq['designation'];
+    $couleur = match ($eq['etat']) {
+        'Disponible' => 'success',
+        'Prêté' => 'warning',
+        'En panne' => 'danger',
+        default => 'secondary',
+    };
+
+    $historique = $pdo->prepare('SELECT emprunteur, date_sortie, date_retour_prevue,
+        date_retour_effective, remarques FROM prets
+        WHERE equipement_id = ? ORDER BY date_sortie DESC, id DESC');
+    $historique->execute([$id]);
+    $prets = $historique->fetchAll();
+}
+
+// Le message n’apparaît qu’une fois après l’enregistrement.
+$confirmation = $eq && ($_SESSION['pret_confirme'] ?? null) === $id;
+unset($_SESSION['pret_confirme']);
+?>
 <!doctype html>
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fiche équipement | Prêt de matériel</title>
+  <title><?= e($titre) ?> | Prêt de matériel</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="css/style.css" rel="stylesheet">
 </head>
@@ -23,7 +78,7 @@
         </div>
         <div class="collapse navbar-collapse" id="menu">
           <ul class="navbar-nav ms-auto me-md-4 gap-md-3">
-            <li class="nav-item"><a class="nav-link" href="liste.php">Équipements</a></li>
+            <li class="nav-item"><a class="nav-link active fw-semibold text-primary-emphasis" aria-current="location" href="liste.php">Équipements</a></li>
             <li class="nav-item"><a class="nav-link" href="formulaire.php">Nouveau prêt</a></li>
           </ul>
         </div>
@@ -34,96 +89,61 @@
     <div class="row justify-content-center">
       <div class="col-lg-9 col-xl-8">
         <a class="link-secondary text-decoration-none small d-inline-flex align-items-center gap-2 mb-4" href="liste.php"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg> Retour à la liste</a>
-        <h1 class="visually-hidden">Fiche équipement</h1>
-        <article id="VP-001">
-          <div class="card rounded-4 shadow-sm mb-4">
-            <div class="card-body d-flex flex-column flex-sm-row gap-4 p-4">
-              <div class="bg-primary-subtle text-primary-emphasis rounded-4 d-flex justify-content-center align-items-center p-4"><svg width="84" height="84" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16q2 0 2 2v7q0 2-2 2H4q-2 0-2-2V9q0-2 2-2 M5 11h4m-4 3h3 M19 12.5a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M6 18v2m12-2v2"/></svg></div>
-              <div class="flex-grow-1">
-                <div class="d-flex justify-content-between align-items-center">
-                  <span class="font-monospace text-body-secondary">VP-001</span>
-                  <span class="badge rounded-pill px-2 py-2 bg-success-subtle text-success-emphasis"><span aria-hidden="true" class="text-success">●</span> Disponible</span>
-                </div>
-                <h2 class="fw-bold mt-2 mb-3">Vidéoprojecteur</h2>
-                <p class="d-flex gap-2 align-items-center mb-4 text-body-secondary"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 10c0 5-7 12-7 12S5 15 5 10a7 7 0 1 1 14 0 M14.5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0"/></svg> Salle B12 · Achat en 2023</p>
-                <a class="btn btn-primary py-2 px-4" href="formulaire.php?ref=VP-001">Emprunter</a>
+        <?php if (!$eq): ?>
+          <h1 class="fw-bold mb-3">Équipement introuvable</h1>
+          <p class="alert alert-warning">L’identifiant est absent, invalide ou inconnu.</p>
+        <?php else: ?>
+          <?php if ($confirmation): ?>
+            <p class="alert alert-success" role="status">Le prêt a été enregistré.</p>
+          <?php endif; ?>
+          <div class="card rounded-4 shadow-sm my-4">
+            <div class="card-body p-4">
+              <div class="d-flex justify-content-between align-items-center">
+                <span class="font-monospace text-body-secondary"><?= e($eq['reference']) ?></span>
+                <span class="badge rounded-pill p-2 bg-<?= $couleur ?>-subtle text-<?= $couleur ?>-emphasis">
+                  <span class="text-<?= $couleur ?>" aria-hidden="true">●</span> <?= e($eq['etat']) ?>
+                </span>
               </div>
+              <h1 class="fw-bold mt-2 mb-3 text-break"><?= e($eq['designation']) ?></h1>
+              <?php if ($eq['etat'] === 'Disponible'): ?>
+                <a class="btn btn-primary px-4" href="formulaire.php?equipement=<?= $id ?>">Emprunter</a>
+              <?php else: ?>
+                <p class="text-body-secondary mb-0">Cet équipement est indisponible pour le moment.</p>
+              <?php endif; ?>
             </div>
           </div>
           <section class="border bg-body rounded-4 p-4">
-            <h3 class="fs-5 fw-semibold mb-3">Historique des prêts</h3>
+            <h2 class="fs-5 fw-semibold mb-3">Historique des prêts</h2>
+            <?php if (!$prets): ?>
+              <p class="text-body-secondary mb-0">Aucun prêt enregistré.</p>
+            <?php endif; ?>
             <ul class="list-group list-group-flush">
-              <li class="list-group-item py-3 px-0 d-flex justify-content-between"><strong>Rakoto</strong> <span>12/11 → 14/11</span></li>
-              <li class="list-group-item py-3 px-0 d-flex justify-content-between"><strong>Rasoa</strong> <span>03/11 → 05/11</span></li>
+              <?php foreach ($prets as $pret): ?>
+                <li class="list-group-item px-0 py-3">
+                  <div class="d-flex justify-content-between gap-3 flex-wrap align-items-center">
+                    <strong class="text-break"><?= e($pret['emprunteur']) ?></strong>
+                    <?php if ($pret['date_retour_effective'] !== null): ?>
+                      <span class="text-success-emphasis">Rendu le <?= e(dateFr($pret['date_retour_effective'])) ?></span>
+                    <?php else: ?>
+                      <span class="badge text-bg-warning">En cours</span>
+                    <?php endif; ?>
+                  </div>
+                  <p class="my-2 small text-body-secondary">
+                    Sortie le <?= e(dateFr($pret['date_sortie'])) ?> · Retour prévu le <?= e(dateFr($pret['date_retour_prevue'])) ?>
+                  </p>
+                  <?php if ($pret['remarques'] !== null && $pret['remarques'] !== ''): ?>
+                    <p class="text-break mb-1"><?= nl2br(e($pret['remarques'])) ?></p>
+                  <?php endif; ?>
+                </li>
+              <?php endforeach; ?>
             </ul>
           </section>
-        </article>
-        <article id="PC-002" hidden>
-          <div class="card rounded-4 shadow-sm mb-4">
-            <div class="card-body d-flex flex-column flex-sm-row gap-4 p-4">
-              <div class="bg-primary-subtle text-primary-emphasis rounded-4 d-flex justify-content-center align-items-center p-4"><svg width="84" height="84" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17V5h16v12 M2 17h20l-2 3H4z"/></svg></div>
-              <div class="flex-grow-1">
-                <div class="d-flex justify-content-between align-items-center">
-                  <span class="font-monospace text-body-secondary">PC-002</span>
-                  <span class="badge rounded-pill px-2 py-2 bg-warning-subtle text-warning-emphasis"><span aria-hidden="true" class="text-warning">●</span> Prêté</span>
-                </div>
-                <h2 class="fw-bold mt-2 mb-3">Ordinateur portable</h2>
-                <p class="d-flex gap-2 align-items-center mb-4 text-body-secondary"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 10c0 5-7 12-7 12S5 15 5 10a7 7 0 1 1 14 0 M14.5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0"/></svg> Salle A05 · Achat en 2024</p>
-                <p class="text-body-secondary mb-0">Cet équipement est indisponible pour le moment.</p>
-              </div>
-            </div>
-          </div>
-          <section class="border bg-body rounded-4 p-4">
-            <h3 class="fs-5 fw-semibold mb-3">Historique des prêts</h3>
-            <p class="mb-0 text-body-secondary">Un prêt est en cours.</p>
-          </section>
-        </article>
-        <article id="AP-003" hidden>
-          <div class="card rounded-4 shadow-sm mb-4">
-            <div class="card-body d-flex flex-column flex-sm-row gap-4 p-4">
-              <div class="bg-primary-subtle text-primary-emphasis rounded-4 d-flex justify-content-center align-items-center p-4"><svg width="84" height="84" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4q1 0 1 1v11q0 1-1 1H3q-1 0-1-1V8q0-1 1-1 M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg></div>
-              <div class="flex-grow-1">
-                <div class="d-flex justify-content-between align-items-center">
-                  <span class="font-monospace text-body-secondary">AP-003</span>
-                  <span class="badge rounded-pill px-2 py-2 bg-danger-subtle text-danger-emphasis"><span aria-hidden="true" class="text-danger">●</span> En panne</span>
-                </div>
-                <h2 class="fw-bold mt-2 mb-3">Appareil photo</h2>
-                <p class="d-flex gap-2 align-items-center mb-4 text-body-secondary"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 10c0 5-7 12-7 12S5 15 5 10a7 7 0 1 1 14 0 M14.5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0"/></svg> Salle B04 · Achat en 2022</p>
-                <p class="text-body-secondary mb-0">Cet équipement est indisponible pour le moment.</p>
-              </div>
-            </div>
-          </div>
-          <section class="border bg-body rounded-4 p-4">
-            <h3 class="fs-5 fw-semibold mb-3">Historique des prêts</h3>
-            <p class="mb-0 text-body-secondary">Aucun prêt renseigné.</p>
-          </section>
-        </article>
-        <article id="TB-004" hidden>
-          <div class="card rounded-4 shadow-sm mb-4">
-            <div class="card-body d-flex flex-column flex-sm-row gap-4 p-4">
-              <div class="bg-primary-subtle text-primary-emphasis rounded-4 d-flex justify-content-center align-items-center p-4"><svg width="84" height="84" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h12q2 0 2 2v16q0 2-2 2H6q-2 0-2-2V4q0-2 2-2 M11 19h2"/></svg></div>
-              <div class="flex-grow-1">
-                <div class="d-flex justify-content-between align-items-center">
-                  <span class="font-monospace text-body-secondary">TB-004</span>
-                  <span class="badge rounded-pill px-2 py-2 bg-success-subtle text-success-emphasis"><span aria-hidden="true" class="text-success">●</span> Disponible</span>
-                </div>
-                <h2 class="fw-bold mt-2 mb-3">Tablette</h2>
-                <p class="d-flex gap-2 align-items-center mb-4 text-body-secondary"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 10c0 5-7 12-7 12S5 15 5 10a7 7 0 1 1 14 0 M14.5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0"/></svg> Salle A12 · Achat en 2025</p>
-                <a class="btn btn-primary py-2 px-4" href="formulaire.php?ref=TB-004">Emprunter</a>
-              </div>
-            </div>
-          </div>
-          <section class="border bg-body rounded-4 p-4">
-            <h3 class="fs-5 fw-semibold mb-3">Historique des prêts</h3>
-            <p class="mb-0 text-body-secondary">Aucun prêt renseigné.</p>
-          </section>
-        </article>
+        <?php endif; ?>
       </div>
     </div>
   </main>
   <footer class="border-top text-center text-body-secondary small py-4">© 2026 ITUniversity</footer>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="js/detail.js"></script>
   <script src="js/theme.js"></script>
 </body>
 </html>
