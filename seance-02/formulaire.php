@@ -95,7 +95,8 @@ if ($envoi) {
                 VALUES (?, ?, ?, ?, ?, ?)');
             $ajout->execute([$id, $nom, $email, $sortie, $retour, $remarques]);
             $pdo->commit();
-            header('Location: liste.php', true, 303);
+            $_SESSION['pret_confirme'] = $id;
+            header('Location: detail.php?id=' . $id, true, 303);
             exit;
         } catch (Throwable $erreur) {
             if ($pdo->inTransaction()) {
