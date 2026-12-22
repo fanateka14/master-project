@@ -2,13 +2,13 @@
 
 | Information | Valeur |
 | --- | --- |
-| **Numéro ETU** | |
-| Nom et prénom | |
-| Date | |
+| **Numéro ETU** | ETU003152 |
+| Nom et prénom | RAKOTOMALALA Fanantenana Andriamahasetra |
+| Date | 22/12/2026 |
 | Durée réelle | |
-| Dépôt public | |
-| Chemin de ce journal | `journal/seance-01/journal-seance-01.md` |
-| Dernier commit | |
+| Dépôt public | https://github.com/fanateka14/master-project |
+| Chemin de ce journal | journal/seance-01/journal-seance-01.md |
+| Dernier commit | 697bb22e |
 
 ## 1. Avant de commencer (3 min)
 
