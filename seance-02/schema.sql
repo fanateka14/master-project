@@ -4,16 +4,16 @@ DROP TABLE IF EXISTS prets;
 DROP TABLE IF EXISTS equipements;
 
 CREATE TABLE equipements (
-    id          INTEGER ___ KEY AUTOINCREMENT,
-    reference   TEXT NOT NULL ___,
-    designation TEXT ___ NULL,
-    etat        TEXT NOT NULL DEFAULT '___'
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    reference   TEXT NOT NULL UNIQUE,
+    designation TEXT NOT NULL,
+    etat        TEXT NOT NULL DEFAULT 'Disponible'
     CHECK (etat IN ('Disponible', 'Prêté', 'En panne'))
 );
 
 CREATE TABLE prets (
     id                    INTEGER PRIMARY KEY AUTOINCREMENT,
-    equipement_id         INTEGER NOT NULL ___ equipements(id),
+    equipement_id         INTEGER NOT NULL REFERENCES equipements(id),
     emprunteur            TEXT NOT NULL,
     email                 TEXT NOT NULL,
     date_sortie           TEXT NOT NULL,
@@ -33,3 +33,7 @@ date_retour_prevue, date_retour_effective, remarques) VALUES
     (1, 'Rakoto', 'rakoto@example.com', '2026-11-12', '2026-11-14', '2026-11-14', NULL),
     (1, 'Rasoa', 'rasoa@example.com', '2026-11-03', '2026-11-05', '2026-11-05', 'Câble HDMI fourni'),
     (2, 'Hery',   'hery@example.com',   '2026-12-01', '2026-12-20', NULL, NULL);
+
+-- Un seul prêt non retourné à la fois par équipement.
+CREATE UNIQUE INDEX pret_actif_par_equipement
+ON prets(equipement_id) WHERE date_retour_effective IS NULL;
