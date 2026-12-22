@@ -6,6 +6,8 @@ date_default_timezone_set('Indian/Antananarivo');
 session_name("PRETSEANCE02");
 session_start(['cookie_httponly' => true, 'cookie_samesite' => 'Lax']);
 
+$_SESSION['jeton'] ??= bin2hex(random_bytes(32));
+
 if (!is_file(DB_FILE)) {
     http_response_code(503);
     exit('Base absente. Exécutez php init.php dans le dossier seance-02.');
@@ -42,7 +44,7 @@ if (!$eq) {
         default => 'secondary',
     };
 
-    $historique = $pdo->prepare('SELECT emprunteur, date_sortie, date_retour_prevue,
+    $historique = $pdo->prepare('SELECT id, emprunteur, date_sortie, date_retour_prevue,
         date_retour_effective, remarques FROM prets
         WHERE equipement_id = ? ORDER BY date_sortie DESC, id DESC');
     $historique->execute([$id]);
@@ -52,6 +54,11 @@ if (!$eq) {
 // Le message n’apparaît qu’une fois après l’enregistrement.
 $confirmation = $eq && ($_SESSION['pret_confirme'] ?? null) === $id;
 unset($_SESSION['pret_confirme']);
+$retour = null;
+if ($eq && ($_SESSION['retour']['id'] ?? null) === $id) {
+    $retour = $_SESSION['retour'];
+    unset($_SESSION['retour']);
+}
 $actif = 'detail';
 require __DIR__ . '/inc/header.php';
 ?>
@@ -65,6 +72,11 @@ require __DIR__ . '/inc/header.php';
         <?php else: ?>
           <?php if ($confirmation): ?>
             <p class="alert alert-success" role="status">Le prêt a été enregistré.</p>
+          <?php endif; ?>
+          <?php if ($retour): ?>
+            <p class="alert <?= $retour['succes'] ? 'alert-success' : 'alert-warning' ?>" role="status">
+              <?= e($retour['message']) ?>
+            </p>
           <?php endif; ?>
           <div class="card rounded-4 shadow-sm my-4">
             <div class="card-body p-4">
@@ -103,6 +115,15 @@ require __DIR__ . '/inc/header.php';
                   </p>
                   <?php if ($pret['remarques'] !== null && $pret['remarques'] !== ''): ?>
                     <p class="text-break mb-1"><?= nl2br(e($pret['remarques'])) ?></p>
+                  <?php endif; ?>
+                  <?php if ($pret['date_retour_effective'] === null): ?>
+                    <form method="post" action="retour.php" class="mt-3">
+                      <input type="hidden" name="pret_id" value="<?= (int) $pret['id'] ?>">
+                      <input type="hidden" name="jeton" value="<?= e($_SESSION['jeton']) ?>">
+                      <button type="submit" class="btn btn-success">
+                        Enregistrer le retour
+                      </button>
+                    </form>
                   <?php endif; ?>
                 </li>
               <?php endforeach; ?>
